@@ -1223,7 +1223,769 @@
           a.activeBubble.style.top = `${y - 44}px`;
         }
       });
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SADU — Fullscreen 3D Office (Bubble Tasks)</title>
+  <style>
+    :root {
+      --bg-deep: #060913;
+      --bg-panel: rgba(10, 15, 30, 0.84);
+      --border-glow: rgba(0, 210, 255, 0.35);
+      --accent-blue: #00d2ff;
+      --accent-red: #ff2a55;
+      --accent-green: #00e676;
+      --text-main: #f0f4ff;
+      --text-muted: #94a3b8;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: var(--bg-deep); color: var(--text-main); }
+
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+    #overlay-bubbles { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+
+    /* Gelembung Karyawan + Task di Atas Kepala */
+    .emp-bubble-wrap {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+
+    .task-bubble {
+      pointer-events: auto;
+      cursor: pointer;
+      max-width: 240px;
+      min-width: 130px;
+      background: linear-gradient(145deg, rgba(13, 21, 45, 0.94), rgba(24, 14, 38, 0.94));
+      border: 1px solid rgba(0, 210, 255, 0.55);
+      border-radius: 14px;
+      padding: 7px 11px;
+      font-size: 11px;
+      line-height: 1.32;
+      color: #f8fafc;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(8px);
+      position: relative;
+      animation: floatPop 0.25s ease-out;
+    }
+    .task-bubble.alert {
+      border-color: var(--accent-red);
+      box-shadow: 0 8px 26px rgba(255, 42, 85, 0.45);
+    }
+    .task-bubble.done {
+      border-color: var(--accent-green);
+    }
+    .task-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 6px 6px 0;
+      border-style: solid;
+      border-color: rgba(0, 210, 255, 0.7) transparent transparent;
+    }
+    .task-bubble.alert::after { border-top-color: var(--accent-red); }
+    .task-bubble.done::after { border-top-color: var(--accent-green); }
+
+    .task-bubble .head-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+    }
+    .task-bubble .role-tag { color: var(--accent-blue); font-weight: 600; font-size: 9.5px; }
+    .task-bubble .state-tag {
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-size: 9px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    @keyframes floatPop {
+      from { opacity: 0; transform: translateY(6px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* HUD Atas Minimalis (Full Screen) */
+    .hud-top {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 15;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    .hud-group {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      backdrop-filter: blur(12px);
+      border-radius: 14px;
+      padding: 8px 12px;
+      display: flex; align-items: center; gap: 8px;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+    }
+    .logo-badge {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent-red), var(--accent-blue));
+      display: grid; place-items: center; font-weight: 900; font-size: 14px; color: #fff;
+    }
+
+    .btn {
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.07);
+      color: #fff; padding: 7px 12px; border-radius: 9px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.16s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { border-color: var(--accent-blue); background: rgba(255,255,255,0.15); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent-red), #c2185b); border: none; }
+    .btn-cyan { background: linear-gradient(135deg, #0288d1, var(--accent-blue)); border: none; color: #04101e; font-weight: 700; }
+
+    /* Bar Bawah Minimalis */
+    .hud-bottom {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 15;
+      background: var(--bg-panel); border: 1px solid var(--border-glow);
+      backdrop-filter: blur(12px); border-radius: 13px; padding: 7px 10px;
+      display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(3, 6, 15, 0.78); backdrop-filter: blur(8px);
+      z-index: 50; display: none; place-items: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-card {
+      background: #0d1326; border: 1px solid var(--border-glow); border-radius: 16px;
+      width: 100%; max-width: 640px; max-height: 88vh; overflow-y: auto; padding: 20px;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
+    .form-group input, .form-group textarea, .form-group select {
+      width: 100%; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.16);
+      color: #fff; padding: 9px 11px; border-radius: 9px; font-size: 13px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .video-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(0, 210, 255, 0.25); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+    .pill-tag { font-size: 10px; padding: 2px 7px; border-radius: 6px; background: rgba(0,210,255,0.15); color: var(--accent-blue); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+  <div id="overlay-bubbles"></div>
+
+  <header class="hud-top">
+    <div class="hud-group">
+      <div class="logo-badge">S</div>
+      <div>
+        <div style="font-size:13px;font-weight:800;letter-spacing:0.6px;">SADU <span style="color:var(--accent-blue);">FULLSCREEN</span></div>
+        <div id="cloud-mode-label" style="font-size:10.5px;color:var(--text-muted);">Gelembung Task Aktif • Demo Cloud AI</div>
+      </div>
+    </div>
+
+    <div class="hud-group">
+      <button class="btn btn-primary" onclick="openModal('modal-task')">+ Beri Task CEO</button>
+      <button class="btn btn-cyan" onclick="openModal('modal-ceo-dash')">Dashboard CEO (<span id="ready-count">0</span>)</button>
+      <button class="btn" onclick="openModal('modal-router')">Cloud AI</button>
+      <button class="btn" id="btn-bubbles" onclick="toggleBubbles()">Gelembung: ON</button>
+      <button class="btn" id="btn-voice" onclick="toggleVoice()">Suara: ON</button>
+    </div>
+  </header>
+
+  <nav class="hud-bottom">
+    <button class="btn" onclick="setCameraPreset('iso')">Isometrik</button>
+    <button class="btn" onclick="setCameraPreset('work')">Area Kerja</button>
+    <button class="btn" onclick="setCameraPreset('lounge')">Istirahat</button>
+    <button class="btn" onclick="triggerBreakCycle()">Simulasi Istirahat</button>
+  </nav>
+
+  <!-- Modal Task CEO -->
+  <div class="modal-backdrop" id="modal-task">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Perintah Video CEO ke LIYA</h2>
+        <button class="btn" onclick="closeModal('modal-task')">Tutup</button>
+      </div>
+      <div class="form-group">
+        <label>Topik Video</label>
+        <input type="text" id="task-topic" value="5 Rahasia Bisnis Digital AI yang Menghasilkan di 2026" />
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>Format</label>
+          <select id="task-format">
+            <option value="9:16 Vertical (TikTok / Reels / Shorts)">9:16 Vertical (TikTok / Reels / Shorts)</option>
+            <option value="16:9 Widescreen (YouTube)">16:9 Widescreen (YouTube)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Gaya Visual</label>
+          <select id="task-style">
+            <option value="Cyber Studio Neon Merah-Biru">Cyber Studio Neon Merah-Biru</option>
+            <option value="3D Stylized Cinematic">3D Stylized Cinematic</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Catatan CEO</label>
+        <textarea id="task-notes" rows="2">Aman monetisasi, hook kuat, subtitle presisi.</textarea>
+      </div>
+      <button class="btn btn-primary" style="width:100%; justify-content:center; padding:11px;" onclick="startCEOPipeline()">
+        Kirim ke LIYA & Jalankan Pipeline
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Cloud AI -->
+  <div class="modal-backdrop" id="modal-router">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>AI Provider Router</h2>
+        <button class="btn" onclick="closeModal('modal-router')">Tutup</button>
+      </div>
+      <div class="grid-2">
+        <div class="form-group">
+          <label>Mode</label>
+          <select id="cfg-mode" onchange="saveRouterConfig()">
+            <option value="demo">Demo Mode Lokal (Instan)</option>
+            <option value="cloud">Live Cloud Endpoint</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Provider</label>
+          <select id="cfg-provider" onchange="saveRouterConfig()">
+            <option value="Google Gemini 2.5 Pro / Flash">Google Gemini 2.5 Pro / Flash</option>
+            <option value="OpenAI GPT-4o + Sora/TTS">OpenAI GPT-4o + Sora/TTS</option>
+            <option value="Qwen Max + Wan Video">Qwen Max + Wan Video</option>
+            <option value="Anthropic Claude + Worker">Anthropic Claude + Worker</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Endpoint Proxy Backend (Aman)</label>
+        <input type="text" id="cfg-endpoint" placeholder="https://api.domain-anda.com/v1/sadu" onchange="saveRouterConfig()" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Dashboard CEO -->
+  <div class="modal-backdrop" id="modal-ceo-dash">
+    <div class="modal-card" style="max-width:720px;">
+      <div class="modal-header">
+        <h2>Dashboard Khusus CEO — Rilis Video (LA)</h2>
+        <button class="btn" onclick="closeModal('modal-ceo-dash')">Tutup</button>
+      </div>
+      <div id="ceo-video-list"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const EMPLOYEES_DATA = [
+      { id: 'LIYA', name: 'LIYA', role: 'Asisten CEO', color: 0xff2a55, hair: 0x1a1a2e, desk: [-4.2, 0, -2.6], lounge: [-5.5, 0, 4.4], greet: 'Halo CEO! Saya LIYA, siap pecah task ke tim!' },
+      { id: 'DIVA', name: 'DIVA', role: 'Prompt AI', color: 0x00d2ff, hair: 0x3e2723, desk: [-1.4, 0, -2.6], lounge: [-3.8, 0, 4.8], greet: 'Hai CEO! DIVA meracik prompt visual paling detail!' },
+      { id: 'LISA', name: 'LISA', role: 'Video Aman', color: 0x7c4dff, hair: 0x111111, desk: [1.4, 0, -2.6], lounge: [-2.0, 0, 4.3], greet: 'Siap CEO! LISA render cepat & aman monetisasi!' },
+      { id: 'SISKA', name: 'SISKA', role: 'Colorist', color: 0xff9100, hair: 0x4e342e, desk: [4.2, 0, -2.6], lounge: [2.2, 0, 4.5], greet: 'Halo CEO! SISKA poles warna video biar tajam!' },
+      { id: 'IZA', name: 'IZA', role: 'Suara', color: 0x00e676, hair: 0x263238, desk: [-4.2, 0, 0.8], lounge: [3.8, 0, 4.7], greet: 'Salam CEO! IZA siapkan narasi sesuai topik!' },
+      { id: 'SIFA', name: 'SIFA', role: 'Sync Teks', color: 0xffea00, hair: 0x37474f, desk: [-1.4, 0, 0.8], lounge: [5.3, 0, 4.1], greet: 'Hai CEO! SIFA kunci teks pas dengan suara!' },
+      { id: 'OLA', name: 'OLA', role: 'Koreksi QA', color: 0xff1744, hair: 0x1c1c1c, desk: [1.4, 0, 0.8], lounge: [-4.8, 0, 3.2], greet: 'Lapor CEO! OLA cek hak cipta & error tanpa celah!' },
+      { id: 'LA', name: 'LA', role: 'Rilis CEO', color: 0x18ffff, hair: 0x212121, desk: [4.2, 0, 0.8], lounge: [4.9, 0, 2.9], greet: 'Halo CEO! LA taruh video siap unduh di Dashboard!' }
+    ];
+
+    let voiceEnabled = true;
+    let bubblesVisible = true;
+    let isPipelineRunning = false;
+    const completedVideos = [];
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060913);
+    scene.fog = new THREE.FogExp2(0x060913, 0.02);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(11.5, 10.5, 12.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.target.set(0, 1.0, 0.5);
+
+    scene.add(new THREE.HemisphereLight(0x8ecae6, 0x0b0f1d, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(8, 15, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const blueRim = new THREE.PointLight(0x00d2ff, 3.2, 18);
+    blueRim.position.set(-7, 4.5, -5);
+    scene.add(blueRim);
+
+    const redRim = new THREE.PointLight(0xff2a55, 3.2, 18);
+    redRim.position.set(7, 4.5, 5);
+    scene.add(redRim);
+
+    // Lantai & Dinding Studio
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(14, 0.4, 12), new THREE.MeshStandardMaterial({ color: 0x0e1528, roughness: 0.35, metalness: 0.25 }));
+    floor.position.y = -0.2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(13.6, 28, 0x00d2ff, 0x182342);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x0b1021, roughness: 0.5, metalness: 0.4 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(14, 4.2, 0.25), wallMat);
+    backWall.position.set(0, 2.1, -6);
+    scene.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.2, 12), wallMat);
+    leftWall.position.set(-7, 2.1, 0);
+    scene.add(leftWall);
+
+    // Papan Alur Dinding
+    const boardCanvas = document.createElement('canvas');
+    boardCanvas.width = 1024; boardCanvas.height = 220;
+    const bCtx = boardCanvas.getContext('2d');
+    const boardTex = new THREE.CanvasTexture(boardCanvas);
+
+    function updateWallBoard(text = 'STANDBY — SEMUA TASK TAMPIL SEBAGAI GELEMBUNG', step = -1) {
+      bCtx.fillStyle = '#070b19';
+      bCtx.fillRect(0, 0, 1024, 220);
+      bCtx.strokeStyle = '#00d2ff';
+      bCtx.lineWidth = 6;
+      bCtx.strokeRect(8, 8, 1008, 204);
+      bCtx.fillStyle = '#fff';
+      bCtx.font = 'bold 28px Segoe UI, sans-serif';
+      bCtx.fillText('SADU 3D PIPELINE', 34, 52);
+      bCtx.fillStyle = '#00d2ff';
+      bCtx.font = '600 19px Segoe UI, sans-serif';
+      bCtx.fillText(text, 34, 86);
+      const names = ['LIYA', 'DIVA', 'LISA', 'SISKA', 'IZA', 'SIFA', 'OLA', 'LA'];
+      names.forEach((n, i) => {
+        bCtx.fillStyle = i === step ? '#ff2a55' : (i < step ? '#00e676' : '#16213e');
+        bCtx.beginPath();
+        bCtx.roundRect(34 + i * 120, 118, 104, 66, 12);
+        bCtx.fill();
+        bCtx.fillStyle = '#fff';
+        bCtx.font = 'bold 19px Segoe UI, sans-serif';
+        bCtx.fillText(n, 56 + i * 120, 158);
+      });
+      boardTex.needsUpdate = true;
+    }
+    updateWallBoard();
+
+    const wallBoard = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.65), new THREE.MeshBasicMaterial({ map: boardTex }));
+    wallBoard.position.set(0, 2.35, -5.85);
+    scene.add(wallBoard);
+
+    // Zona Istirahat
+    const sofaSeat = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.42, 0.95), new THREE.MeshStandardMaterial({ color: 0x281d45 }));
+    sofaSeat.position.set(-2.5, 0.22, 4.9);
+    scene.add(sofaSeat);
+
+    const dispenser = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, 0.65), new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.7 }));
+    dispenser.position.set(4.8, 0.68, 4.9);
+    scene.add(dispenser);
+
+    // Karyawan & Gelembung Task
+    const agents = [];
+    const clickableMeshes = [];
+    const bubbleLayer = document.getElementById('overlay-bubbles');
+
+    function createWorkstation(emp) {
+      const g = new THREE.Group();
+      g.position.set(emp.desk[0], 0, emp.desk[2]);
+
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 1.05), new THREE.MeshStandardMaterial({ color: 0x172038, metalness: 0.4, roughness: 0.35 }));
+      top.position.y = 0.78;
+      top.castShadow = true;
+      g.add(top);
+
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.52, 0.05), new THREE.MeshBasicMaterial({ color: emp.color }));
+      mon.position.set(0, 1.15, -0.25);
+      g.add(mon);
+
+      scene.add(g);
+    }
+
+    function createCharacter3D(emp, index) {
+      createWorkstation(emp);
+
+      const root = new THREE.Group();
+      root.position.set(emp.desk[0], 0, emp.desk[2] + 0.55);
+      scene.add(root);
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: emp.color, roughness: 0.4 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.5 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.36, 8, 16), bodyMat);
+      torso.position.y = 0.75;
+      torso.castShadow = true;
+      root.add(torso);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.22, 0);
+      root.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 20), skinMat);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: emp.hair }));
+      hair.position.y = 0.03;
+      headGroup.add(hair);
+
+      const eyeGeo = new THREE.SphereGeometry(0.032, 10, 10);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+      const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.08, 0.02, -0.21);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.08;
+      headGroup.add(eyeL, eyeR);
+
+      const armGeo = new THREE.CapsuleGeometry(0.065, 0.28, 6, 10);
+      const leftArm = new THREE.Mesh(armGeo, bodyMat); leftArm.position.set(-0.29, 0.78, -0.08); leftArm.rotation.x = 0.65;
+      const rightArm = new THREE.Mesh(armGeo, bodyMat); rightArm.position.set(0.29, 0.78, -0.08); rightArm.rotation.x = 0.65;
+      root.add(leftArm, rightArm);
+
+      const legGeo = new THREE.CapsuleGeometry(0.075, 0.32, 6, 10);
+      const leftLeg = new THREE.Mesh(legGeo, darkMat); leftLeg.position.set(-0.11, 0.28, 0);
+      const rightLeg = new THREE.Mesh(legGeo, darkMat); rightLeg.position.set(0.11, 0.28, 0);
+      root.add(leftLeg, rightLeg);
+
+      const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.65, 12), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = 0.82;
+      hit.userData = { empId: emp.id };
+      root.add(hit);
+      clickableMeshes.push(hit);
+
+      // Gelembung Task Tunggal (Tanpa panel samping)
+      const wrap = document.createElement('div');
+      wrap.className = 'emp-bubble-wrap';
+      wrap.innerHTML = `
+        <div class="task-bubble" id="bubble-${emp.id}" onclick="interactWithEmployee('${emp.id}')">
+          <div class="head-row">
+            <span>${emp.name} <span class="role-tag">• ${emp.role}</span></span>
+            <span class="state-tag" id="state-${emp.id}">Siap</span>
+          </div>
+          <div id="task-text-${emp.id}">Menunggu task dari CEO...</div>
+        </div>
+      `;
+      bubbleLayer.appendChild(wrap);
+
+      agents.push({
+        ...emp,
+        index,
+        root, headGroup, leftArm, rightArm, leftLeg, rightLeg,
+        wrap,
+        state: 'IDLE_WORK',
+        targetPos: new THREE.Vector3(emp.desk[0], 0, emp.desk[2] + 0.55),
+        homePos: new THREE.Vector3(emp.desk[0], 0, emp.desk[2] + 0.55),
+        restPos: new THREE.Vector3(emp.lounge[0], 0, emp.lounge[2]),
+        waveTimer: 0,
+        lookTimer: Math.random() * 4,
+        targetLookY: 0
+      });
+    }
+
+    EMPLOYEES_DATA.forEach((emp, i) => createCharacter3D(emp, i));
+
+    function setBubbleTask(empId, text, stateLabel = 'Bekerja', tone = '') {
+      const agent = agents.find(a => a.id === empId);
+      if (!agent) return;
+      agent.state = stateLabel === 'Istirahat' ? 'RESTING' : (stateLabel === 'Berjalan' ? 'WALKING_TO_REST' : 'WORKING');
+      agent.targetPos.copy(agent.state === 'RESTING' ? agent.restPos : agent.homePos);
+
+      document.getElementById(`task-text-${empId}`).textContent = text;
+      document.getElementById(`state-${empId}`).textContent = stateLabel;
+      const b = document.getElementById(`bubble-${empId}`);
+      b.className = `task-bubble ${tone}`;
+    }
+
+    function speakIndonesian(text) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'id-ID';
+      window.speechSynthesis.speak(u);
+    }
+
+    window.interactWithEmployee = function(empId) {
+      const agent = agents.find(a => a.id === empId);
+      if (!agent) return;
+      agent.waveTimer = 2.6;
+      controls.target.lerp(new THREE.Vector3(agent.root.position.x, 1.0, agent.root.position.z), 0.65);
+      setBubbleTask(empId, agent.greet, 'Menyapa', 'done');
+      speakIndonesian(agent.greet);
+    };
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.hud-top, .hud-bottom, .modal-backdrop, .task-bubble')) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes);
+      if (hits.length > 0) interactWithEmployee(hits[0].object.userData.empId);
+    });
+
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+    window.startCEOPipeline = async function() {
+      if (isPipelineRunning) return;
+      const topic = document.getElementById('task-topic').value.trim() || 'Konten Viral AI';
+      const format = document.getElementById('task-format').value;
+      const style = document.getElementById('task-style').value;
+      const notes = document.getElementById('task-notes').value;
+
+      closeModal('modal-task');
+      isPipelineRunning = true;
+
+      updateWallBoard('1/8 LIYA MEMECAH TASK CEO...', 0);
+      setBubbleTask('LIYA', `Memecah brief: "${topic}" -> ke tim`, 'Bekerja');
+      await sleep(1000);
+      setBubbleTask('LIYA', 'Job card terkirim ke DIVA s/d LA', 'Selesai', 'done');
+
+      updateWallBoard('2/8 DIVA MENULIS PROMPT DETAIL...', 1);
+      const prompt = `3D stylized ${style}, ${format}, rim light cyan & crimson, ${topic}`;
+      setBubbleTask('DIVA', `Prompt siap: ${prompt.slice(0, 48)}...`, 'Bekerja');
+      await sleep(1100);
+      setBubbleTask('DIVA', 'Prompt visual terkunci', 'Selesai', 'done');
+
+      updateWallBoard('3/8 LISA MERENDER VIDEO AMAN...', 2);
+      setBubbleTask('LISA', 'Render gerak karakter aman monetisasi', 'Bekerja');
+      await sleep(1200);
+      setBubbleTask('LISA', 'Video dasar 60fps selesai', 'Selesai', 'done');
+
+      updateWallBoard('4/8 SISKA COLOR GRADING...', 3);
+      setBubbleTask('SISKA', 'Color grading LUT neon studio', 'Bekerja');
+      await sleep(1000);
+      setBubbleTask('SISKA', 'Warna terkoreksi detail', 'Selesai', 'done');
+
+      updateWallBoard('5/8 IZA MEREKAM SUARA...', 4);
+      const script = `Tahukah Anda? ${topic} bisa dieksekusi cepat dengan AI.`;
+      setBubbleTask('IZA', `Narasi: "${script.slice(0, 42)}..."`, 'Bekerja');
+      await sleep(1000);
+      setBubbleTask('IZA', 'Audio suara selaras topik', 'Selesai', 'done');
+
+      updateWallBoard('6/8 SIFA SINKRONISASI TEKS...', 5);
+      setBubbleTask('SIFA', 'Menyusun task & subtitle pas suara', 'Bekerja');
+      await sleep(1000);
+      setBubbleTask('SIFA', 'Sinkronisasi teks 100%', 'Selesai', 'done');
+
+      updateWallBoard('7/8 OLA AUDIT & KOREKSI...', 6);
+      setBubbleTask('OLA', 'Cek hak cipta & glitch... Revisi 1x!', 'Koreksi', 'alert');
+      setBubbleTask('LISA', 'Perbaiki transisi detik 00:04', 'Koreksi', 'alert');
+      await sleep(1100);
+      setBubbleTask('LISA', 'Revisi selesai dikirim ke OLA', 'Selesai', 'done');
+      await sleep(800);
+      setBubbleTask('OLA', 'LOLOS audit hak cipta -> ke LA', 'Selesai', 'done');
+
+      updateWallBoard('8/8 LA RILIS KE DASHBOARD CEO...', 7);
+      setBubbleTask('LA', 'Menaruh video di Dashboard CEO!', 'Bekerja');
+      await sleep(900);
+
+      completedVideos.unshift({
+        id: `SADU-${Date.now().toString().slice(-5)}`,
+        topic, format, style, notes, prompt, script,
+        createdAt: new Date().toLocaleString('id-ID'),
+        auditScore: '99.4% PASS'
+      });
+      document.getElementById('ready-count').textContent = completedVideos.length;
+      renderCEODashboard();
+
+      setBubbleTask('LA', 'Siap diunduh di Dashboard CEO!', 'Selesai', 'done');
+      updateWallBoard('SELESAI — VIDEO SIAP DIUNDUH CEO', 8);
+      speakIndonesian(`Video ${topic} selesai dan siap diunduh di Dashboard CEO.`);
+      isPipelineRunning = false;
+    };
+
+    function renderCEODashboard() {
+      const list = document.getElementById('ceo-video-list');
+      if (!completedVideos.length) {
+        list.innerHTML = `<p style="color:var(--text-muted);font-size:13px;">Belum ada video final. Klik <b>+ Beri Task CEO</b>.</p>`;
+        return;
+      }
+      list.innerHTML = completedVideos.map((v, i) => `
+        <div class="video-card">
+          <span class="pill-tag">${v.id}</span>
+          <h3 style="font-size:15px;margin:6px 0 4px;">${v.topic}</h3>
+          <p style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">${v.format} • ${v.style} • ${v.auditScore}</p>
+          <canvas id="prev-${i}" width="480" height="190" style="width:100%;border-radius:8px;background:#050811;margin-bottom:8px;"></canvas>
+          <button class="btn btn-primary" onclick="downloadWebM(${i})">Download (.WebM)</button>
+          <button class="btn btn-cyan" onclick="downloadJSON(${i})">Download (.JSON)</button>
+        </div>
+      `).join('');
+      completedVideos.forEach((v, i) => drawPrev(i, v));
+    }
+
+    function drawPrev(i, v) {
+      const c = document.getElementById(`prev-${i}`);
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#091128';
+      ctx.fillRect(0, 0, 480, 190);
+      ctx.strokeStyle = '#00d2ff';
+      ctx.strokeRect(8, 8, 464, 174);
+      ctx.fillStyle = '#ff2a55';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(`SADU RELEASE • ${v.id}`, 22, 36);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(v.topic.slice(0, 42), 22, 70);
+      ctx.fillStyle = '#ffea00';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(v.script.slice(0, 56), 22, 145);
+    }
+
+    window.downloadWebM = function(i) {
+      const v = completedVideos[i];
+      const c = document.getElementById(`prev-${i}`);
+      if (!c || !c.captureStream) return downloadJSON(i);
+      const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm' });
+      const chunks = [];
+      rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+      rec.onstop = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+        a.download = `${v.id}.webm`;
+        a.click();
+      };
+      rec.start();
+      let f = 0;
+      const t = setInterval(() => {
+        drawPrev(i, v);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#00d2ff';
+        ctx.fillRect(22, 160, (f / 40) * 436, 5);
+        if (++f > 40) { clearInterval(t); rec.stop(); }
+      }, 33);
+    };
+
+    window.downloadJSON = function(i) {
+      const v = completedVideos[i];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(v, null, 2)], { type: 'application/json' }));
+      a.download = `${v.id}.json`;
+      a.click();
+    };
+
+    window.openModal = (id) => { if (id === 'modal-ceo-dash') renderCEODashboard(); document.getElementById(id).classList.add('open'); };
+    window.closeModal = (id) => document.getElementById(id).classList.remove('open');
+    window.toggleVoice = () => { voiceEnabled = !voiceEnabled; document.getElementById('btn-voice').textContent = `Suara: ${voiceEnabled ? 'ON' : 'OFF'}`; };
+    window.toggleBubbles = () => {
+      bubblesVisible = !bubblesVisible;
+      bubbleLayer.style.display = bubblesVisible ? 'block' : 'none';
+      document.getElementById('btn-bubbles').textContent = `Gelembung: ${bubblesVisible ? 'ON' : 'OFF'}`;
+    };
+    window.saveRouterConfig = () => {
+      const mode = document.getElementById('cfg-mode').value;
+      const prov = document.getElementById('cfg-provider').value;
+      document.getElementById('cloud-mode-label').textContent = `Gelembung Task Aktif • ${mode.toUpperCase()} (${prov})`;
+    };
+    window.setCameraPreset = (p) => {
+      if (p === 'iso') { camera.position.set(11.5, 10.5, 12.5); controls.target.set(0, 1.0, 0.5); }
+      if (p === 'work') { camera.position.set(0, 6.8, 6.5); controls.target.set(0, 0.9, -1.2); }
+      if (p === 'lounge') { camera.position.set(0, 5.2, 10.5); controls.target.set(0, 0.8, 4.5); }
+    };
+    window.triggerBreakCycle = () => {
+      if (isPipelineRunning) return;
+      agents.forEach((a, i) => {
+        if (i % 2 === 0) setBubbleTask(a.id, 'Jalan ke sofa & kopi...', 'Berjalan');
+        else setBubbleTask(a.id, 'Tetap standby di meja', 'Bekerja');
+      });
+    };
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+
+      agents.forEach((a) => {
+        const dist = a.root.position.distanceTo(a.targetPos);
+        if (dist > 0.08) {
+          const dir = new THREE.Vector3().subVectors(a.targetPos, a.root.position).normalize();
+          a.root.position.addScaledVector(dir, dt * 2.2);
+          a.root.rotation.y = Math.atan2(-dir.x, -dir.z);
+          a.leftLeg.rotation.x = Math.sin(t * 10 + a.index) * 0.55;
+          a.rightLeg.rotation.x = -Math.sin(t * 10 + a.index) * 0.55;
+        } else {
+          a.leftLeg.rotation.x = 0; a.rightLeg.rotation.x = 0;
+          if (a.state === 'WALKING_TO_REST') {
+            a.state = 'RESTING';
+            document.getElementById(`state-${a.id}`).textContent = 'Istirahat';
+            document.getElementById(`task-text-${a.id}`).textContent = 'Santai & isi ulang energi';
+          }
+          a.root.rotation.y = THREE.MathUtils.lerp(a.root.rotation.y, 0, dt * 5);
+          const spd = a.state === 'WORKING' ? 18 : 7;
+          a.leftArm.rotation.x = 0.75 + Math.sin(t * spd + a.index) * 0.18;
+          a.rightArm.rotation.x = 0.75 + Math.cos(t * spd + a.index) * 0.18;
+        }
+
+        a.lookTimer -= dt;
+        if (a.lookTimer <= 0) { a.lookTimer = 2.5 + Math.random() * 3.5; a.targetLookY = (Math.random() - 0.5) * 0.8; }
+        a.headGroup.rotation.y = THREE.MathUtils.lerp(a.headGroup.rotation.y, a.targetLookY, dt * 3.5);
+
+        if (a.waveTimer > 0) {
+          a.waveTimer -= dt;
+          a.rightArm.rotation.x = 2.4;
+          a.rightArm.rotation.z = Math.sin(t * 14) * 0.45 - 0.3;
+        } else {
+          a.rightArm.rotation.z = 0;
+        }
+
+        const p = new THREE.Vector3();
+        a.headGroup.getWorldPosition(p);
+        p.y += 0.45;
+        p.project(camera);
+        a.wrap.style.left = `${(p.x * 0.5 + 0.5) * window.innerWidth}px`;
+        a.wrap.style.top = `${(-(p.y * 0.5) + 0.5) * window.innerHeight}px`;
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    
       controls.update();
       renderer.render(scene, camera);
     }
